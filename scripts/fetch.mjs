@@ -39,10 +39,10 @@ async function getJson(url, headers = UA) {
 /* ── 수집기 (앱스 스크립트 버전과 같은 로직) ── */
 // 야후는 같은 서버에서 한꺼번에 요청하면 막음(429) → 한 번에 하나씩, 실패하면 잠깐 쉬고 다른 주소로 재시도
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function fromYahoo(symbol, range = '1y') {
+async function fromYahoo(symbol, range = '1y', tries = 4) {
   const hosts = ['query1', 'query2'];
   let lastErr;
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < tries; attempt++) {
     const host = hosts[attempt % 2];
     try {
       const j = await getJson(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`);
@@ -59,6 +59,19 @@ async function fromYahoo(symbol, range = '1y') {
     }
   }
   throw new Error('야후 ' + (lastErr?.message || '실패'));
+}
+
+// 앱스 스크립트(구글 서버)가 이미 모아둔 데이터를 빌려옴 — 야후가 깃허브 서버는 막지만 구글 서버는 안 막아서
+// 주소는 저장소 Settings → Secrets → APPS_SCRIPT_URL 에 넣어둠
+let appsCache;
+async function fromAppsScript(key) {
+  const url = process.env.APPS_SCRIPT_URL;
+  if (!url) throw new Error('앱스 주소(APPS_SCRIPT_URL) 없음');
+  if (!appsCache) appsCache = getJson(url + (url.includes('?') ? '&' : '?') + 'format=json', {});
+  const data = await appsCache;
+  const it = (data.items || []).find(i => i.key === key);
+  if (!it || !it.points || it.points.length < 5) throw new Error('앱스 스크립트에 ' + key + ' 없음');
+  return it.points;
 }
 
 async function fromStooq(code) {
@@ -123,7 +136,14 @@ async function fromStockFGApprox() {
 
 function jobs() {
   return [
-    ...MARKETS.map(m => ({ ...m, run: () => fromYahoo(m.symbol).catch(e1 => fromStooq(m.stooq).catch(e2 => { throw new Error(`${e1.message} / 스투크 ${e2.message}`); })) })),
+    ...MARKETS.map(m => ({ ...m, run: async () => {
+      // 1순위 앱스 스크립트 → 2순위 야후(1번만) → 3순위 스투크
+      const errs = [];
+      for (const fn of [() => fromAppsScript(m.key), () => fromYahoo(m.symbol, '1y', 1), () => fromStooq(m.stooq)]) {
+        try { return await fn(); } catch (e) { errs.push(e.message); }
+      }
+      throw new Error(errs.join(' / '));
+    } })),
     ...STABLES.map(s => ({ ...s, run: () => fromLlama(s.id) })),
     { key: 'FG_CRYPTO', name: '코인 공포탐욕', unit: 'idx', group: '시장 심리', run: fromCryptoFG },
     { key: 'FG_STOCK', name: '주식 공포탐욕 (CNN)', unit: 'idx', group: '시장 심리',
