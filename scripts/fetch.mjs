@@ -37,15 +37,28 @@ async function getJson(url, headers = UA) {
 }
 
 /* ── 수집기 (앱스 스크립트 버전과 같은 로직) ── */
+// 야후는 같은 서버에서 한꺼번에 요청하면 막음(429) → 한 번에 하나씩, 실패하면 잠깐 쉬고 다른 주소로 재시도
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function fromYahoo(symbol, range = '1y') {
-  const j = await getJson(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`);
-  const r = j.chart.result[0];
-  const closes = r.indicators.quote[0].close;
-  const pts = [];
-  r.timestamp.forEach((t, i) => { if (closes[i] != null) pts.push([ymd(new Date(t * 1000), 'America/New_York'), closes[i]]); });
-  const live = r.meta?.regularMarketPrice;
-  if (live != null && pts.length) pts[pts.length - 1][1] = live;
-  return pts;
+  const hosts = ['query1', 'query2'];
+  let lastErr;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const host = hosts[attempt % 2];
+    try {
+      const j = await getJson(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`);
+      const r = j.chart.result[0];
+      const closes = r.indicators.quote[0].close;
+      const pts = [];
+      r.timestamp.forEach((t, i) => { if (closes[i] != null) pts.push([ymd(new Date(t * 1000), 'America/New_York'), closes[i]]); });
+      const live = r.meta?.regularMarketPrice;
+      if (live != null && pts.length) pts[pts.length - 1][1] = live;
+      return pts;
+    } catch (e) {
+      lastErr = e;
+      await sleep(2000 * (attempt + 1)); // 2초, 4초, 6초… 점점 길게 쉼
+    }
+  }
+  throw new Error('야후 ' + (lastErr?.message || '실패'));
 }
 
 async function fromStooq(code) {
@@ -82,7 +95,10 @@ async function fromStockFG() {
 // CNN이 막히면 야후 데이터로 근사치 계산 (모멘텀·변동성·안전자산·정크본드 4개 지표)
 async function fromStockFGApprox() {
   const map = async s => Object.fromEntries(await fromYahoo(s, '2y'));
-  const [spy, vix, tlt, hyg, ief] = await Promise.all(['SPY', '^VIX', 'TLT', 'HYG', 'IEF'].map(map));
+  let spy, vix, tlt, hyg, ief;
+  const got = [];
+  for (const sym of ['SPY', '^VIX', 'TLT', 'HYG', 'IEF']) { got.push(await map(sym)); await sleep(800); }
+  [spy, vix, tlt, hyg, ief] = got;
   const days = Object.keys(spy).sort().filter(d => vix[d] && tlt[d] && hyg[d] && ief[d]);
   const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
   const ret = (m, i, n) => m[days[i]] / m[days[i - n]] - 1;
@@ -107,7 +123,7 @@ async function fromStockFGApprox() {
 
 function jobs() {
   return [
-    ...MARKETS.map(m => ({ ...m, run: () => fromYahoo(m.symbol).catch(() => fromStooq(m.stooq)) })),
+    ...MARKETS.map(m => ({ ...m, run: () => fromYahoo(m.symbol).catch(e1 => fromStooq(m.stooq).catch(e2 => { throw new Error(`${e1.message} / 스투크 ${e2.message}`); })) })),
     ...STABLES.map(s => ({ ...s, run: () => fromLlama(s.id) })),
     { key: 'FG_CRYPTO', name: '코인 공포탐욕', unit: 'idx', group: '시장 심리', run: fromCryptoFG },
     { key: 'FG_STOCK', name: '주식 공포탐욕 (CNN)', unit: 'idx', group: '시장 심리',
@@ -121,7 +137,8 @@ try { prev = JSON.parse(await readFile(OUT, 'utf8')); } catch { /* 첫 실행 */
 const prevBy = Object.fromEntries((prev.items || []).map(i => [i.key, i]));
 const now = nowKST();
 
-const results = await Promise.all(jobs().map(async j => {
+const results = [];
+for (const j of jobs()) { results.push(await (async () => {
   const old = prevBy[j.key] || {};
   try {
     let pts = await j.run(), name = j.name;
@@ -133,7 +150,8 @@ const results = await Promise.all(jobs().map(async j => {
     return { key: j.key, name: old.name || j.name, unit: j.unit, group: j.group, ok: false,
              lastSuccess: old.lastSuccess || '', lastTry: now, error: String(e.message || e).slice(0, 200), points: old.points || [] };
   }
-}));
+})()); await sleep(1000); } // 한 번에 하나씩, 1초 간격 (야후 차단 방지)
+
 
 const items = ORDER.map(k => results.find(r => r.key === k)).filter(Boolean);
 await writeFile(OUT, JSON.stringify({ generatedAt: now, alert: ALERT, items }));
