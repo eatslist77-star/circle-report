@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>써클 가설 체크</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#F2F4F6; --card:#FFFFFF; --ink:#191F28; --ink2:#333D4B; --sub:#6B7684; --sub2:#8B95A1; --line:#F2F4F6;
+    --blue:#3182F6; --red:#F04452; --down:#3182F6; --chip:#F2F4F6;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Pretendard,-apple-system,"Apple SD Gothic Neo",sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-0.2px}
+  .app{max-width:480px;margin:0 auto;padding:12px 16px 40px}
+  .top{padding:20px 6px 14px}
+  .top .when{font-size:13px;color:var(--sub2);font-weight:500}
+  .top h1{font-size:26px;line-height:1.35;font-weight:700;margin:6px 0 0;letter-spacing:-0.6px}
+  .card{background:var(--card);border-radius:24px;padding:24px 22px;margin-top:12px}
+  .card h2{font-size:19px;font-weight:700;margin:0 0 6px;letter-spacing:-0.4px}
+  .card .desc{font-size:13px;color:var(--sub2);margin:0 0 6px}
+
+  /* 히어로 */
+  .hero .name{font-size:15px;color:var(--sub);font-weight:600}
+  .hero .price{font-size:34px;font-weight:700;margin:4px 0 2px;letter-spacing:-1px}
+  .hero .diff{font-size:15px;font-weight:600}
+  .seg{display:flex;background:var(--chip);border-radius:12px;padding:3px;margin:18px 0 4px}
+  .seg button{flex:1;border:0;background:transparent;font:inherit;font-size:14px;font-weight:600;color:var(--sub);padding:8px 0;border-radius:10px;cursor:pointer}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .chartbox{height:190px;margin:14px -6px 0}
+  .zone{margin-top:22px;padding:18px;border-radius:18px;background:#F9FAFB}
+  .zone .t{font-size:15px;font-weight:700;color:var(--ink2)}
+  .zone .s{font-size:13px;color:var(--sub);margin-top:4px;line-height:1.5}
+  .rail{position:relative;height:8px;border-radius:8px;background:#E5E8EB;margin:22px 0 8px}
+  .rail .safe{position:absolute;top:0;height:8px;background:#C9DDFB;border-radius:8px}
+  .rail .me{position:absolute;top:50%;width:18px;height:18px;border-radius:50%;background:var(--blue);border:3px solid #fff;box-shadow:0 2px 6px rgba(49,130,246,.45);transform:translate(-50%,-50%)}
+  .rail .tick{position:absolute;top:16px;font-size:12px;color:var(--sub2);transform:translateX(-50%);white-space:nowrap}
+
+  /* 리스트 */
+  .row{display:flex;align-items:center;gap:14px;padding:14px 0;cursor:pointer}
+  .row + .row{border-top:1px solid var(--line)}
+  .ic{width:42px;height:42px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px;flex:none}
+  .mid{flex:1;min-width:0}
+  .mid .n{font-size:16px;font-weight:600;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mid .m{font-size:13px;color:var(--sub2);margin-top:3px}
+  .mid .m.err{color:var(--red)}
+  .right{text-align:right;flex:none}
+  .right .v{font-size:16px;font-weight:700}
+  .right .c{font-size:13px;font-weight:600;margin-top:3px}
+  .pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 8px;border-radius:8px;margin-top:3px}
+  .up{color:var(--red)} .dn{color:var(--down)} .flat{color:var(--sub2)}
+  .foot{font-size:12px;color:var(--sub2);line-height:1.7;padding:18px 8px 0}
+
+  /* 바텀시트 */
+  .dim{position:fixed;inset:0;background:rgba(0,0,0,.45);opacity:0;pointer-events:none;transition:opacity .2s}
+  .dim.on{opacity:1;pointer-events:auto}
+  .sheet{position:fixed;left:50%;bottom:0;width:100%;max-width:480px;background:#fff;border-radius:24px 24px 0 0;padding:12px 22px calc(26px + env(safe-area-inset-bottom));transform:translate(-50%,105%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+  .sheet.on{transform:translate(-50%,0)}
+  .grab{width:40px;height:4px;border-radius:4px;background:#E5E8EB;margin:0 auto 18px}
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:16px}
+  .stat{background:#F9FAFB;border-radius:14px;padding:12px 14px}
+  .stat .k{font-size:12px;color:var(--sub2)} .stat .x{font-size:15px;font-weight:700;margin-top:3px}
+  .close{width:100%;border:0;background:var(--chip);color:var(--ink2);font:inherit;font-size:16px;font-weight:600;padding:15px;border-radius:16px;margin-top:18px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="when" id="when"></div>
+    <h1>써클 가설 체크</h1>
+  </div>
+  <section class="card hero" id="hero"></section>
+  <div id="lists"></div>
+  <div class="foot" id="foot"></div>
+</div>
+<div class="dim" id="dim"></div>
+<div class="sheet" id="sheet"></div>
+
+<script>
+fetch('data.json?t=' + Date.now())
+  .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+  .then(render)
+  .catch(e => { document.getElementById('hero').innerHTML = '<div class="name">데이터를 아직 못 불러왔어요</div><div class="diff flat" style="margin-top:6px">첫 수집이 끝나면 보여요 · ' + e.message + '</div>'; });
+
+function render(DATA){
+const BY = Object.fromEntries(DATA.items.map(i => [i.key, i]));
+const ICON = {
+  CRCL:['C','#E8F3FF','#3182F6'], CRCA:['2x','#EDF0FF','#5B6CFF'], CRCG:['2x','#F3EDFF','#8B5CF6'],
+  USDC:['$','#E8F3FF','#2775CA'], USDT:['₮','#E6F7F1','#16A34A'], BTC:['₿','#FFF4E5','#F59E0B'],
+  FG_CRYPTO:['😨','#FFF0F1',''], FG_STOCK:['📉','#FFF0F1',''],
+  QQQ:['Q','#F2F4F6','#4E5968'], COIN:['C','#E8EEFF','#1652F0'], MSTR:['M','#FFF1E6','#F7931A'], SPY:['S','#F2F4F6','#4E5968'], IWM:['R','#F2F4F6','#4E5968']
+};
+const SECTIONS = [
+  ['2배 상품', '하루 수익률의 2배로 움직여요. 오래 들고 있으면 흔들림만으로도 깎일 수 있어요', ['CRCA','CRCG']],
+  ['크립토 주식', '써클과 같이 움직이는 크립토 관련주', ['COIN','MSTR']],
+  ['스테이블코인', '써클 매출의 뿌리, 유통량이 늘어야 좋아요', ['USDC','USDT']],
+  ['시장 분위기', '0에 가까울수록 공포, 100에 가까울수록 탐욕', ['FG_CRYPTO','FG_STOCK','BTC']],
+  ['미국 증시', '', ['QQQ','SPY','IWM']],
+];
+const PERIODS = [['1주',7],['1달',30],['3달',90],['1년',365]];
+
+const fmt = (v,u) => v==null||isNaN(v) ? '-' : u==='B' ? Math.round(v*10).toLocaleString('ko-KR')+'억 달러' : u==='idx' ? Math.round(v)+'점' : '$'+(v>=1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2));
+const last = it => it && it.points.length ? it.points[it.points.length-1][1] : null;
+function since(pts, days){ if(!pts || !pts.length) return []; const end=new Date(pts[pts.length-1][0]).getTime(); return pts.filter(p => new Date(p[0]).getTime() >= end-days*864e5); }
+function chg(pts, days){ if(!pts||pts.length<2) return null; const s=since(pts,days); if(s.length<2) return null;
+  const base = (days>=300 || new Date(s[0][0]).getTime() <= new Date(pts[pts.length-1][0]).getTime()-days*864e5+5*864e5) ? s[0][1] : null;
+  return base ? (pts[pts.length-1][1]/base-1)*100 : null; }
+const cls = v => v==null ? 'flat' : v>0 ? 'up' : v<0 ? 'dn' : 'flat';
+const pctTxt = v => v==null ? '-' : (v>0?'+':'')+v.toFixed(1)+'%';
+function fg(v){ if(v<25) return ['극단적 공포','#FFEEEE','#E42939']; if(v<45) return ['공포','#FFF3EE','#F0642D'];
+  if(v<=55) return ['중립','#F2F4F6','#6B7684']; if(v<=75) return ['탐욕','#E8F7EF','#16A34A']; return ['극단적 탐욕','#E2F6EA','#0E7A3E']; }
+function yearPos(pts){ const y=since(pts,365).map(p=>p[1]); if(y.length<2) return null; const mn=Math.min(...y), mx=Math.max(...y);
+  return mx>mn ? {pos:(y[y.length-1]-mn)/(mx-mn)*100, mn, mx} : null; }
+
+document.getElementById('when').textContent = DATA.generatedAt.replace(/^(\d+)-(\d+)-(\d+)/, (_,y,m,d)=>`${+m}월 ${+d}일`) + ' 기준 · 1시간마다 업데이트';
+
+/* ── 차트 ── */
+function line(canvas, pts, unit, guides){
+  const up = pts.length>1 && pts[pts.length-1][1] >= pts[0][1];
+  const color = unit==='idx' ? '#6B7684' : (up ? '#F04452' : '#3182F6');
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createLinearGradient(0,0,0,canvas.parentElement.clientHeight||190);
+  g.addColorStop(0, color+'2E'); g.addColorStop(1, color+'00');
+  const ds = [{data:pts.map(p=>p[1]), borderColor:color, borderWidth:2.4, pointRadius:0, pointHoverRadius:5, pointHoverBackgroundColor:color, tension:.32, fill:true, backgroundColor:g}];
+  (guides||[]).forEach(v => ds.push({data:pts.map(()=>v), borderColor:'#D1D6DB', borderDash:[4,4], borderWidth:1, pointRadius:0, fill:false}));
+  return new Chart(canvas, {type:'line', data:{labels:pts.map(p=>p[0]), datasets:ds},
+    options:{animation:false, responsive:true, maintainAspectRatio:false, interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:false}, tooltip:{displayColors:false, backgroundColor:'#191F28', padding:10, cornerRadius:10,
+        titleFont:{family:'Pretendard',size:12,weight:'500'}, bodyFont:{family:'Pretendard',size:14,weight:'700'},
+        filter:c=>c.datasetIndex===0, callbacks:{label:c=>fmt(c.parsed.y,unit)}}},
+      scales:{x:{display:false}, y:{display:false, grace:'8%'}}}});
+}
+
+/* ── 히어로: 써클 ── */
+(function(){
+  const el=document.getElementById('hero'), a=DATA.alert, it=BY[a.key];
+  if(!it || !it.points.length){ el.innerHTML='<div class="name">써클</div><div class="price">-</div><div class="diff flat">아직 데이터를 못 가져왔어요</div>'; return; }
+  const p=last(it), d1=chg(it.points,1);
+  const lo=0, hi=Math.max(a.high*1.15, p*1.05), at=v=>Math.min(100,Math.max(0,(v-lo)/(hi-lo)*100));
+  let t, s;
+  if(p<=a.low){ t=`$${a.low} 아래로 내려왔어요`; s='미리 정해둔 기준을 다시 확인해볼 때예요.'; }
+  else if(p>=a.high){ t=`$${a.high} 위로 올라왔어요`; s='미리 정해둔 매도 기준을 확인해볼 때예요.'; }
+  else { t='지금은 알림 구간 안에 있어요'; s=`$${a.low}까지 ${Math.abs((a.low/p-1)*100).toFixed(1)}% 남았고, $${a.high}까지 ${((a.high/p-1)*100).toFixed(0)}% 남았어요.`; }
+  el.innerHTML = `
+    <div class="name">써클 · CRCL</div>
+    <div class="price">${fmt(p,'$')}</div>
+    <div class="diff ${cls(d1)}">어제보다 ${pctTxt(d1)}</div>
+    <div class="seg" id="seg">${PERIODS.map((x,i)=>`<button data-d="${x[1]}" class="${i===1?'on':''}">${x[0]}</button>`).join('')}</div>
+    <div class="chartbox"><canvas id="heroChart"></canvas></div>
+    <div class="zone">
+      <div class="t">${t}</div><div class="s">${s}</div>
+      <div class="rail"><div class="safe" style="left:${at(a.low)}%;width:${at(a.high)-at(a.low)}%"></div>
+        <div class="me" style="left:${at(p)}%"></div>
+        <span class="tick" style="left:${at(a.low)}%">$${a.low}</span><span class="tick" style="left:${at(a.high)}%">$${a.high}</span></div>
+      <div style="height:14px"></div>
+    </div>`;
+  let chart;
+  const draw = days => { if(chart) chart.destroy(); chart = line(document.getElementById('heroChart'), since(it.points,days), '$'); };
+  draw(30);
+  document.getElementById('seg').addEventListener('click', e => {
+    const b=e.target.closest('button'); if(!b) return;
+    document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on', x===b)); draw(+b.dataset.d);
+  });
+})();
+
+/* ── 리스트 ── */
+function rowHTML(k){
+  const it=BY[k]; if(!it) return '';
+  const [txt,bg,fgc]=ICON[k]||['·','#F2F4F6','#4E5968'];
+  const v=last(it); let right, meta;
+  if(it.unit==='idx' && v!=null){ const [lab,pb,pc]=fg(v); right=`<div class="v">${Math.round(v)}</div><span class="pill" style="background:${pb};color:${pc}">${lab}</span>`; }
+  else { const d=chg(it.points,1); right=`<div class="v">${fmt(v,it.unit)}</div><div class="c ${cls(d)}">${pctTxt(d)}</div>`; }
+  const yp=yearPos(it.points||[]);
+  meta = !it.ok ? `<div class="m err">수집 실패 · 마지막 성공 ${it.lastSuccess||'없음'}</div>`
+       : `<div class="m">${yp ? `1년 중 ${Math.round(yp.pos)}% 위치` : '데이터 쌓는 중'}</div>`;
+  return `<div class="row" data-k="${k}"><div class="ic" style="background:${bg};color:${fgc}">${txt}</div>
+    <div class="mid"><div class="n">${it.name}</div>${meta}</div><div class="right">${v==null?'<div class="v flat">-</div>':right}</div></div>`;
+}
+const lists=document.getElementById('lists');
+// Code.gs에 새로 추가한 항목은 자동으로 '추가한 지표' 칸에 나와요
+const shown=new Set([DATA.alert.key].concat(...SECTIONS.map(s=>s[2])));
+const extra=DATA.items.map(i=>i.key).filter(k=>!shown.has(k));
+if(extra.length) SECTIONS.push(['추가한 지표','',extra]);
+SECTIONS.forEach(([title,desc,keys])=>{
+  const rows=keys.map(rowHTML).join(''); if(!rows) return;
+  lists.insertAdjacentHTML('beforeend', `<section class="card"><h2>${title}</h2>${desc?`<p class="desc">${desc}</p>`:''}${rows}</section>`);
+});
+
+/* ── 바텀시트 ── */
+const dim=document.getElementById('dim'), sheet=document.getElementById('sheet'); let sheetChart;
+function openSheet(k){
+  const it=BY[k]; if(!it || !it.points.length) return;
+  const v=last(it), yp=yearPos(it.points), isIdx=it.unit==='idx';
+  const stat=(label,val,c='')=>`<div class="stat"><div class="k">${label}</div><div class="x ${c}">${val}</div></div>`;
+  const back=(d)=>{ const s=since(it.points,d); return s.length>1 ? fmt(s[0][1],it.unit) : '-'; };
+  sheet.innerHTML = `<div class="grab"></div>
+    <div class="name" style="font-size:15px;color:var(--sub);font-weight:600">${it.name}</div>
+    <div class="price" style="font-size:30px;font-weight:700;margin:4px 0 0;letter-spacing:-1px">${fmt(v,it.unit)}</div>
+    <div class="chartbox" style="height:170px"><canvas id="sheetChart"></canvas></div>
+    <div class="stats">${ isIdx
+      ? stat('1주 전',back(7))+stat('1달 전',back(30))+stat('1년 최저',yp?fmt(yp.mn,it.unit):'-')+stat('1년 최고',yp?fmt(yp.mx,it.unit):'-')
+      : stat('1주',pctTxt(chg(it.points,7)),cls(chg(it.points,7)))+stat('1달',pctTxt(chg(it.points,30)),cls(chg(it.points,30)))
+        +stat('1년 최저',yp?fmt(yp.mn,it.unit):'-')+stat('1년 최고',yp?fmt(yp.mx,it.unit):'-') }</div>
+    ${it.ok?'':`<p class="desc" style="color:var(--red);margin-top:14px">이번 수집 실패 · ${it.error}</p>`}
+    <button class="close" id="closeBtn">닫기</button>`;
+  dim.classList.add('on'); sheet.classList.add('on');
+  if(sheetChart) sheetChart.destroy();
+  sheetChart = line(document.getElementById('sheetChart'), since(it.points,365), it.unit, k===DATA.alert.key?[DATA.alert.low,DATA.alert.high]:null);
+  document.getElementById('closeBtn').onclick=closeSheet;
+}
+function closeSheet(){ dim.classList.remove('on'); sheet.classList.remove('on'); }
+dim.onclick=closeSheet;
+lists.addEventListener('click', e=>{ const r=e.target.closest('.row'); if(r) openSheet(r.dataset.k); });
+
+/* ── 하단 ── */
+const fails=DATA.items.filter(i=>!i.ok);
+document.getElementById('foot').innerHTML =
+  (fails.length ? `${fails.map(f=>f.name).join(', ')}은(는) 이번에 못 가져와서 이전 데이터로 보여주고 있어요.<br>` : '11개 지표를 모두 정상적으로 가져왔어요.<br>') +
+  '출처 야후 파이낸스 · DefiLlama · alternative.me · CNN<br>투자 권유가 아닌 지표 기록용 화면이에요.';
+}
+</script>
+</body>
+</html>
