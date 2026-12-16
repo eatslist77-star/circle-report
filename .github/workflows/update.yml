@@ -25,6 +25,8 @@ jobs:
 
       - name: 지표 수집
         run: node scripts/fetch.mjs
+        env:
+          APPS_SCRIPT_URL: ${{ secrets.APPS_SCRIPT_URL }}
 
       - name: 바뀐 데이터 저장
         run: |
